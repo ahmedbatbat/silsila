@@ -1,0 +1,37 @@
+import {
+  Bed,
+  Bike,
+  BookOpen,
+  Brain,
+  Coffee,
+  Droplets,
+  Dumbbell,
+  Footprints,
+  Heart,
+  Leaf,
+  Moon,
+  Music,
+  Pencil,
+  Sun,
+  Utensils,
+  type LucideIcon,
+} from "lucide-react";
+import type { IconName } from "./types";
+
+export const ICONS: Record<IconName, LucideIcon> = {
+  footprints: Footprints,
+  book: BookOpen,
+  droplets: Droplets,
+  moon: Moon,
+  dumbbell: Dumbbell,
+  pencil: Pencil,
+  coffee: Coffee,
+  heart: Heart,
+  leaf: Leaf,
+  music: Music,
+  sun: Sun,
+  bike: Bike,
+  brain: Brain,
+  utensils: Utensils,
+  bed: Bed,
+};
