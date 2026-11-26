@@ -10,14 +10,16 @@ import {
   endOfMonth,
   monthMatrix,
   shiftMonth,
+  stampedToday,
   startOfMonth,
   startOfWeek,
   todayIso,
 } from "@/lib/habits/dates";
 import { copy, formatLongDate, formatMonth, scheduleLabel, stateLabel, WEEKDAYS } from "@/lib/habits/i18n";
 import { ICONS } from "@/lib/habits/icons";
+import { buildSeed } from "@/lib/habits/seed";
 import { dayState, habitStats, isScheduled, overview, percent, type DayState } from "@/lib/habits/stats";
-import { useHabitStore } from "@/lib/habits/store";
+import { useHabitStore, enablePersist, readSavedState } from "@/lib/habits/store";
 import { habitName, type Habit, type HabitDraft } from "@/lib/habits/types";
 
 function Mark() {
@@ -30,41 +32,18 @@ function Mark() {
 }
 
 export function HabitApp() {
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    const persist = useHabitStore.persist;
-    const finish = () => {
-      useHabitStore.getState().ensureSeed();
-      setReady(true);
-    };
-    const unsub = persist.onFinishHydration(finish);
-    if (persist.hasHydrated()) finish();
-    return unsub;
-  }, []);
-
-  if (!ready) return <ShellSkeleton />;
-  return <Tracker />;
+  const stamp = stampedToday();
+  useHabitStore.getState().ensureSeed(stamp);
+  return <Tracker stamp={stamp} />;
 }
 
-function ShellSkeleton() {
-  return (
-    <main className="mx-auto min-h-screen max-w-3xl px-4 py-8">
-      <div className="skeleton h-8 w-40 rounded-lg" />
-      <div className="mt-6 grid grid-cols-3 gap-2">
-        <div className="skeleton h-20 rounded-3xl" />
-        <div className="skeleton h-20 rounded-3xl" />
-        <div className="skeleton h-20 rounded-3xl" />
-      </div>
-      <div className="skeleton mt-6 h-16 rounded-2xl" />
-      <div className="skeleton mt-2 h-16 rounded-2xl" />
-    </main>
-  );
-}
-
-function Tracker() {
-  const habits = useHabitStore((state) => state.habits);
-  const checks = useHabitStore((state) => state.checks);
+function Tracker({ stamp }: { stamp: string }) {
+  const initialized = useHabitStore((state) => state.initialized);
+  const storedHabits = useHabitStore((state) => state.habits);
+  const storedChecks = useHabitStore((state) => state.checks);
+  const seeded = initialized ? null : buildSeed(stamp, "en");
+  const habits = seeded ? seeded.habits : storedHabits;
+  const checks = seeded ? seeded.checks : storedChecks;
   const lang = useHabitStore((state) => state.lang);
   const calendar = useHabitStore((state) => state.calendar);
   const setLang = useHabitStore((state) => state.setLang);
@@ -74,13 +53,26 @@ function Tracker() {
   const updateHabit = useHabitStore((state) => state.updateHabit);
   const deleteHabit = useHabitStore((state) => state.deleteHabit);
 
-  const [today, setToday] = useState(todayIso);
-  const [anchor, setAnchor] = useState(todayIso);
-  const [selected, setSelected] = useState(todayIso);
+  const [today, setToday] = useState(stamp);
+  const [anchor, setAnchor] = useState(stamp);
+  const [selected, setSelected] = useState(stamp);
   const [creating, setCreating] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const saved = readSavedState();
+    if (saved) useHabitStore.setState(saved);
+    enablePersist();
+    if (!saved && navigator.language.toLowerCase().startsWith("ar")) useHabitStore.getState().setLang("ar");
+    const local = todayIso();
+    if (local !== stamp) {
+      setToday(local);
+      setAnchor(local);
+      setSelected(local);
+    }
+  }, [stamp]);
 
   useEffect(() => {
     document.documentElement.lang = lang;

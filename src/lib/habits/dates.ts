@@ -9,6 +9,15 @@ export function todayIso(): string {
   return isoOf(new Date());
 }
 
+/** Same calendar day on the server HTML and the first client render. */
+export function stampedToday(): string {
+  if (typeof document !== "undefined") {
+    const value = document.documentElement.getAttribute("data-today");
+    if (value && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  }
+  return todayIso();
+}
+
 export function parseIso(iso: string): Date {
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y ?? 1970, (m ?? 1) - 1, d ?? 1);

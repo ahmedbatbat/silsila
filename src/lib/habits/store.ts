@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { todayIso } from "./dates";
+import { addDays, todayIso } from "./dates";
 import { buildSeed } from "./seed";
 import { isScheduled } from "./stats";
 import type { CalendarMode, Habit, HabitDraft, Lang } from "./types";
@@ -17,19 +17,42 @@ type State = {
   addHabit: (draft: HabitDraft) => void;
   updateHabit: (id: string, draft: HabitDraft, keepNames?: Pick<Habit, "name" | "nameAr">) => void;
   deleteHabit: (id: string) => void;
-  ensureSeed: () => void;
+  ensureSeed: (today: string) => void;
 };
 
-function preferredLang(): Lang {
-  if (typeof navigator === "undefined") return "en";
-  return navigator.language.toLowerCase().startsWith("ar") ? "ar" : "en";
-}
+let allowPersist = false;
 
 const memoryStorage = {
   getItem: () => null,
   setItem: () => {},
   removeItem: () => {},
 };
+
+const browserStorage = {
+  getItem: (name: string) => localStorage.getItem(name),
+  setItem: (name: string, value: string) => {
+    if (!allowPersist) return;
+    localStorage.setItem(name, value);
+  },
+  removeItem: (name: string) => localStorage.removeItem(name),
+};
+
+export function enablePersist() {
+  allowPersist = true;
+}
+
+export function readSavedState(): Partial<State> | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem("silsila.v1");
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { state?: Partial<State> };
+    if (!parsed.state?.initialized) return null;
+    return parsed.state;
+  } catch {
+    return null;
+  }
+}
 
 export const useHabitStore = create<State>()(
   persist(
@@ -87,16 +110,21 @@ export const useHabitStore = create<State>()(
           delete rest[id];
           return { habits: state.habits.filter((habit) => habit.id !== id), checks: rest };
         }),
-      ensureSeed: () => {
-        if (get().initialized) return;
-        const lang = preferredLang();
-        const seeded = buildSeed(todayIso(), lang);
-        set({ ...seeded, lang, initialized: true, calendar: "week" });
+      ensureSeed: (today) => {
+        const current = get();
+        const demo = current.habits.length > 0 && current.habits.every((habit) => habit.id.startsWith("seed-"));
+        const seedStart = demo ? current.habits[0]?.createdOn : undefined;
+        if (current.initialized && (!demo || seedStart === addDays(today, -27))) return;
+        if (current.initialized && !demo) return;
+        const lang = current.initialized ? current.lang : "en";
+        const seeded = buildSeed(today, lang);
+        set({ ...seeded, lang, initialized: true, calendar: current.calendar ?? "week" });
       },
     }),
     {
       name: "silsila.v1",
-      storage: createJSONStorage(() => (typeof window === "undefined" ? memoryStorage : localStorage)),
+      storage: createJSONStorage(() => (typeof window === "undefined" ? memoryStorage : browserStorage)),
+      skipHydration: true,
       partialize: (state) => ({
         habits: state.habits,
         checks: state.checks,
